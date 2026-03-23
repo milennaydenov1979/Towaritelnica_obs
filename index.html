@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Система за Доставки - GPX Tracker</title>
+    <meta name="description" content="Автоматична система за обработка на GPX файлове от Geotracker и генериране на товарителници">
+    <meta name="author" content="Vegamag EOOD">
+
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+    <!-- html2canvas — fix за кирилица в PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://apis.google.com/js/api.js"></script>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box}
+        body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);min-height:100vh;padding:20px}
+        .container{max-width:1200px;margin:0 auto;background:white;border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.3);padding:30px}
+        h1{color:#667eea;text-align:center;margin-bottom:30px;font-size:2.5em}
+        .tabs{display:flex;gap:10px;margin-bottom:30px;border-bottom:2px solid #e0e0e0;flex-wrap:wrap}
+        .tab{padding:12px 24px;background:none;border:none;cursor:pointer;font-size:16px;color:#666;border-bottom:3px solid transparent;transition:all .3s}
+        .tab.active{color:#667eea;border-bottom-color:#667eea;font-weight:bold}
+        .tab:hover{background:#f5f5f5}
+        .section{margin-bottom:30px}
+        .section h2{color:#333;margin-bottom:15px;font-size:1.5em}
+        .upload-area{border:3px dashed #667eea;border-radius:10px;padding:40px;text-align:center;background:#f8f9ff;cursor:pointer;transition:all .3s}
+        .upload-area:hover,.upload-area.dragover{background:#eef1ff;border-color:#764ba2}
+        .btn{padding:12px 30px;border:none;border-radius:8px;cursor:pointer;font-size:16px;font-weight:bold;transition:all .3s;margin:5px;text-decoration:none;display:inline-block}
+        .btn:disabled{opacity:.5;cursor:not-allowed;transform:none!important;box-shadow:none!important}
+        .btn-primary{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:white}
+        .btn-primary:not(:disabled):hover{transform:translateY(-2px);box-shadow:0 5px 15px rgba(102,126,234,.4)}
+        .btn-success{background:#10b981;color:white}.btn-success:not(:disabled):hover{background:#059669}
+        .btn-danger{background:#ef4444;color:white}.btn-danger:not(:disabled):hover{background:#dc2626}
+        .btn-warning{background:#f59e0b;color:white}.btn-warning:not(:disabled):hover{background:#d97706}
+        .btn-info{background:#3b82f6;color:white}.btn-info:not(:disabled):hover{background:#2563eb}
+        .btn-small{padding:6px 12px;font-size:14px}
+        .input-group{margin-bottom:20px}
+        .input-group label{display:block;margin-bottom:8px;color:#333;font-weight:600}
+        .input-group input,.input-group select{width:100%;padding:12px;border:2px solid #e0e0e0;border-radius:8px;font-size:16px;transition:all .3s}
+        .input-group input:focus,.input-group select:focus{outline:none;border-color:#667eea;box-shadow:0 0 0 3px rgba(102,126,234,.1)}
+        .delivery-card{background:#f8f9ff;border-radius:10px;padding:20px;margin-bottom:15px;border-left:5px solid #667eea}
+        .delivery-card h3{color:#667eea;margin-bottom:10px}
+        .delivery-info{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:15px;margin-top:10px}
+        .info-item{background:white;padding:10px;border-radius:5px}
+        .info-item strong{color:#666;font-size:14px}
+        .info-item span{display:block;color:#333;font-size:18px;font-weight:bold;margin-top:5px}
+        table{width:100%;border-collapse:collapse;margin-top:20px}
+        table th,table td{padding:12px;text-align:left;border-bottom:1px solid #e0e0e0}
+        table th{background:#f8f9ff;color:#667eea;font-weight:bold}
+        table tr:hover{background:#f8f9ff}
+        .balance-card{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:white;padding:30px;border-radius:15px;margin-bottom:30px;box-shadow:0 10px 30px rgba(102,126,234,.3)}
+        .balance-card h2{color:white;margin-bottom:15px}
+        .balance-amount{font-size:3em;font-weight:bold;text-align:center}
+        .alert{padding:15px;border-radius:8px;margin-bottom:20px}
+        .alert-success{background:#d1fae5;color:#065f46;border-left:5px solid #10b981}
+        .alert-error{background:#fee2e2;color:#991b1b;border-left:5px solid #ef4444}
+        .alert-info{background:#dbeafe;color:#1e40af;border-left:5px solid #3b82f6}
+        .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+        .grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}
+        @media(max-width:768px){.grid-2,.grid-3{grid-template-columns:1fr}}
+        .objects-list{background:#f8f9ff;border-radius:10px;padding:15px;margin-top:15px}
+        .object-item{background:white;padding:15px;border-radius:8px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;border-left:4px solid #667eea}
+        .object-item.total-row{border-left-color:#10b981;background:#f0fdf4}
+        .object-name{font-weight:bold;color:#333}
+        .object-price{color:#10b981;font-weight:bold;font-size:1.2em}
+        .empty-state{text-align:center;padding:60px;color:#999}
+        .empty-state svg{width:100px;height:100px;margin-bottom:20px;opacity:.3}
+        .button-group{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:20px}
+        .logo-preview{max-width:200px;max-height:100px;margin-top:10px;border:2px solid #e0e0e0;border-radius:8px;padding:10px;background:#f9f9f9}
+        /* Edit mode */
+        .edit-row{display:grid;grid-template-columns:1fr 110px 100px 38px;gap:8px;align-items:center;background:white;padding:9px 12px;border-radius:8px;margin-bottom:7px;border-left:4px solid #f59e0b}
+        .edit-row input{padding:7px 9px;border:2px solid #e0e0e0;border-radius:6px;font-size:14px;width:100%}
+        .edit-row input:focus{outline:none;border-color:#667eea}
+        .price-badge{background:#e0f2fe;color:#0369a1;font-size:13px;font-weight:bold;padding:5px 8px;border-radius:5px;text-align:center}
+        /* Manual form */
+        .manual-form{background:#eff6ff;border-radius:10px;padding:22px;border-left:5px solid #3b82f6;margin-bottom:20px}
+        .manual-form h3{color:#1d4ed8;margin-bottom:18px}
+        /* Period report */
+        .report-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:15px;margin:20px 0}
+        .report-card{padding:18px 15px;border-radius:10px;text-align:center}
+        .report-card.c-km{background:#fef3c7;border-left:4px solid #f59e0b}
+        .report-card.c-total{background:#dbeafe;border-left:4px solid #3b82f6}
+        .report-card.c-paid{background:#d1fae5;border-left:4px solid #10b981}
+        .report-card.c-balance-due{background:#fee2e2;border-left:4px solid #ef4444}
+        .report-card.c-balance-ok{background:#d1fae5;border-left:4px solid #10b981}
+        .report-card strong{display:block;font-size:12px;color:#555;font-weight:700;margin-bottom:7px;text-transform:uppercase}
+        .report-card span{font-size:1.75em;font-weight:bold;color:#333}
+        @media print{
+            body{background:white;padding:0}
+            .container{box-shadow:none;border-radius:0;padding:10px}
+            .tabs,.button-group,.btn,.no-print{display:none!important}
+        }
+    </style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect } = React;
+
+/* ─── Haversine ─────────────────────────────────────────────────────────── */
+const haversine = (la1,lo1,la2,lo2) => {
+    const R=6371, r=x=>x*Math.PI/180;
+    const dLa=r(la2-la1), dLo=r(lo2-lo1);
+    const a=Math.sin(dLa/2)**2+Math.cos(r(la1))*Math.cos(r(la2))*Math.sin(dLo/2)**2;
+    return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+};
+
+/* ─── GPX parser ────────────────────────────────────────────────────────── */
+const parseGPX = content => new Promise((res,rej)=>{
+    try {
+        const doc = new DOMParser().parseFromString(content,'text/xml');
+        const trackPoints = Array.from(doc.querySelectorAll('trkpt')).map(p=>({
+            lat:parseFloat(p.getAttribute('lat')), lon:parseFloat(p.getAttribute('lon'))
+        }));
+        const objects = Array.from(doc.querySelectorAll('wpt'))
+            .filter(w=>w.querySelector('cmt'))
+            .map(w=>({
+                lat:parseFloat(w.getAttribute('lat')), lon:parseFloat(w.getAttribute('lon')),
+                name:w.querySelector('cmt')?.textContent||'Unnamed'
+            }));
+        const metadata = {
+            date: doc.querySelector('metadata time')?.textContent || ''
+        };
+        res({ trackPoints, objects, metadata });
+    } catch(e){ rej(e); }
+});
+
+/* ─── Distributions with Math.ceil ─────────────────────────────────────── */
+const calcDistributions = (trackPoints, objects) => {
+    if (!trackPoints.length || !objects.length) return [];
+    const out = [];
+    for (let i=0; i<objects.length; i++) {
+        const obj = objects[i];
+        let ci=0, md=Infinity;
+        trackPoints.forEach((pt,idx)=>{ const d=haversine(obj.lat,obj.lon,pt.lat,pt.lon); if(d<md){md=d;ci=idx;} });
+        const si = i===0 ? 0 : out[i-1].endIndex;
+        const ei = i===objects.length-1 ? trackPoints.length-1 : ci;
+        let raw=0;
+        for (let j=si+1; j<=ei; j++) raw+=haversine(trackPoints[j-1].lat,trackPoints[j-1].lon,trackPoints[j].lat,trackPoints[j].lon);
+        // ✅ Закръгляне нагоре — всеки започнат км = цял км
+        out.push({ name:obj.name, distance:Math.ceil(raw), startIndex:si, endIndex:ei });
+    }
+    return out;
+};
+
+/* ─── Recalculate delivery after any manual edit ────────────────────────── */
+const recalc = d => {
+    const objs = d.objects.map(o=>({ ...o, distance:Number(o.distance)||0, price:(Number(o.distance)||0)*d.pricePerKm }));
+    const km   = objs.reduce((s,o)=>s+o.distance, 0);
+    return { ...d, objects:objs, totalKm:km, totalPrice:objs.reduce((s,o)=>s+o.price,0), endOdometer:d.startOdometer+km };
+};
+
+/* ─── PDF (html2canvas — кирилица работи) ───────────────────────────────── */
+const makePDFDiv = html => {
+    const div = document.createElement('div');
+    div.style.cssText='position:fixed;top:-9999px;left:-9999px;width:794px;padding:50px;background:white;font-family:Arial,Helvetica,sans-serif;color:#333;line-height:1.5;z-index:-1';
+    div.innerHTML = html;
+    document.body.appendChild(div);
+    return div;
+};
+
+const divToPDF = async div => {
+    const canvas = await html2canvas(div,{scale:2,useCORS:true,logging:false,backgroundColor:'#ffffff'});
+    const {jsPDF}=window.jspdf;
+    const doc=new jsPDF('p','mm','a4');
+    const imgW=doc.internal.pageSize.getWidth()-20;
+    const pageH=doc.internal.pageSize.getHeight()-20;
+    const imgH=(canvas.height*imgW)/canvas.width;
+    if (imgH<=pageH) {
+        doc.addImage(canvas.toDataURL('image/png'),'PNG',10,10,imgW,imgH);
+    } else {
+        const pxPP=Math.floor(canvas.width*(pageH/imgW));
+        let yOff=0,pg=0;
+        while (yOff<canvas.height) {
+            const slH=Math.min(pxPP,canvas.height-yOff);
+            const sc=document.createElement('canvas'); sc.width=canvas.width; sc.height=slH;
+            sc.getContext('2d').drawImage(canvas,0,-yOff);
+            if(pg>0) doc.addPage();
+            doc.addImage(sc.toDataURL('image/png'),'PNG',10,10,imgW,slH*(imgW/canvas.width));
+            yOff+=pxPP; pg++;
+        }
+    }
+    return doc;
+};
+
+const generatePDF = async (d, logo) => {
+    const noVAT=(d.pricePerKm/1.2).toFixed(3), withVAT=d.pricePerKm.toFixed(3);
+    const div = makePDFDiv(`
+        <div style="text-align:center;margin-bottom:26px;border-bottom:2px solid #667eea;padding-bottom:18px;">
+            ${logo?`<img src="${logo}" style="max-height:65px;margin-bottom:12px;display:block;margin-left:auto;margin-right:auto;" crossorigin="anonymous"/>`:''}
+            <h1 style="font-size:26px;color:#667eea;margin:0;letter-spacing:3px;font-weight:bold;">ТОВАРИТЕЛНИЦА</h1>
+            <p style="font-size:15px;margin:8px 0 4px;font-weight:bold;">№ ${d.invoiceNumber}</p>
+            <p style="font-size:13px;color:#666;margin:0;">Дата: ${d.date}</p>
+        </div>
+        <table style="width:100%;margin-bottom:22px;border-collapse:collapse;font-size:13px;">
+            <tr>
+                <td style="padding:7px 10px;width:50%;background:#f8f9ff;border:1px solid #dde0ef;"><strong>Автомобил:</strong> ${d.vehicle}</td>
+                <td style="padding:7px 10px;width:50%;background:#f8f9ff;border:1px solid #dde0ef;"><strong>Шофьор:</strong> ${d.driver}</td>
+            </tr>
+            <tr>
+                <td style="padding:7px 10px;border:1px solid #dde0ef;"><strong>Начален километраж:</strong> ${Number(d.startOdometer).toFixed(2)} км</td>
+                <td style="padding:7px 10px;border:1px solid #dde0ef;"><strong>Краен километраж:</strong> ${Number(d.endOdometer).toFixed(2)} км</td>
+            </tr>
+            <tr>
+                <td colspan="2" style="padding:7px 10px;background:#f8f9ff;border:1px solid #dde0ef;"><strong>Общо изминати:</strong> ${Number(d.totalKm).toFixed(0)} км</td>
+            </tr>
+        </table>
+        <table style="width:100%;border-collapse:collapse;margin-bottom:22px;font-size:13px;">
+            <thead>
+                <tr style="background:#667eea;color:white;">
+                    <th style="padding:10px 12px;text-align:left;">Обект</th>
+                    <th style="padding:10px 12px;text-align:right;">Километри</th>
+                    <th style="padding:10px 12px;text-align:right;">Сума</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${d.objects.map((o,i)=>`
+                <tr style="background:${i%2===0?'#f8f9ff':'white'};">
+                    <td style="padding:9px 12px;border-bottom:1px solid #e0e0e0;">${o.name}</td>
+                    <td style="padding:9px 12px;text-align:right;border-bottom:1px solid #e0e0e0;">${Number(o.distance).toFixed(0)} км</td>
+                    <td style="padding:9px 12px;text-align:right;border-bottom:1px solid #e0e0e0;">€${Number(o.price).toFixed(2)}</td>
+                </tr>`).join('')}
+                <tr style="background:#667eea;color:white;font-weight:bold;font-size:14px;">
+                    <td style="padding:11px 12px;">ОБЩО</td>
+                    <td style="padding:11px 12px;text-align:right;">${Number(d.totalKm).toFixed(0)} км</td>
+                    <td style="padding:11px 12px;text-align:right;">€${Number(d.totalPrice).toFixed(2)}</td>
+                </tr>
+            </tbody>
+        </table>
+        <p style="font-size:12px;color:#555;margin:0;">Цена за километър: €${noVAT} + 20% ДДС = €${withVAT}</p>
+        <p style="font-size:11px;color:#aaa;margin-top:6px;">Генерирано: ${new Date().toLocaleString('bg-BG')}</p>
+    `);
+    try { return await divToPDF(div); } finally { document.body.removeChild(div); }
+};
+
+const generateReportPDF = async (filtered, pmts, from, to, logo) => {
+    const totKm=filtered.reduce((s,d)=>s+d.totalKm,0);
+    const totAmt=filtered.reduce((s,d)=>s+d.totalPrice,0);
+    const totPaid=pmts.reduce((s,p)=>s+p.amount,0);
+    const bal=totAmt-totPaid;
+    const div = makePDFDiv(`
+        <div style="text-align:center;margin-bottom:22px;border-bottom:2px solid #667eea;padding-bottom:16px;">
+            ${logo?`<img src="${logo}" style="max-height:55px;margin-bottom:10px;display:block;margin-left:auto;margin-right:auto;" crossorigin="anonymous"/>`:''}
+            <h1 style="font-size:22px;color:#667eea;margin:0;letter-spacing:2px;font-weight:bold;">СПРАВКА ЗА ПЕРИОД</h1>
+            <p style="font-size:13px;color:#666;margin:5px 0 0;">${from} — ${to}</p>
+        </div>
+        <table style="width:100%;margin-bottom:18px;border-collapse:collapse;font-size:13px;">
+            <tr>
+                <td style="padding:10px;background:#fef3c7;border:1px solid #fde68a;text-align:center;width:25%;">
+                    <div style="font-size:11px;color:#92400e;font-weight:bold;">ОБЩО КМ</div>
+                    <div style="font-size:20px;font-weight:bold;color:#92400e;">${totKm.toFixed(0)} км</div>
+                </td>
+                <td style="padding:10px;background:#dbeafe;border:1px solid #bfdbfe;text-align:center;width:25%;">
+                    <div style="font-size:11px;color:#1e40af;font-weight:bold;">НАЧИСЛЕНО</div>
+                    <div style="font-size:20px;font-weight:bold;color:#1e40af;">€${totAmt.toFixed(2)}</div>
+                </td>
+                <td style="padding:10px;background:#d1fae5;border:1px solid #6ee7b7;text-align:center;width:25%;">
+                    <div style="font-size:11px;color:#065f46;font-weight:bold;">ПЛАТЕНО</div>
+                    <div style="font-size:20px;font-weight:bold;color:#065f46;">€${totPaid.toFixed(2)}</div>
+                </td>
+                <td style="padding:10px;background:${bal>0?'#fee2e2':'#d1fae5'};border:1px solid ${bal>0?'#fca5a5':'#6ee7b7'};text-align:center;width:25%;">
+                    <div style="font-size:11px;color:${bal>0?'#991b1b':'#065f46'};font-weight:bold;">БАЛАНС</div>
+                    <div style="font-size:20px;font-weight:bold;color:${bal>0?'#991b1b':'#065f46'};">€${bal.toFixed(2)}</div>
+                </td>
+            </tr>
+        </table>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:18px;">
+            <thead>
+                <tr style="background:#667eea;color:white;">
+                    <th style="padding:8px 10px;text-align:left;">№</th>
+                    <th style="padding:8px 10px;text-align:left;">Дата</th>
+                    <th style="padding:8px 10px;text-align:left;">Автомобил</th>
+                    <th style="padding:8px 10px;text-align:left;">Шофьор</th>
+                    <th style="padding:8px 10px;text-align:right;">Км</th>
+                    <th style="padding:8px 10px;text-align:right;">Сума</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${filtered.map((d,i)=>`
+                <tr style="background:${i%2===0?'#f8f9ff':'white'};">
+                    <td style="padding:7px 10px;border-bottom:1px solid #e0e0e0;">${d.invoiceNumber}</td>
+                    <td style="padding:7px 10px;border-bottom:1px solid #e0e0e0;">${d.date}</td>
+                    <td style="padding:7px 10px;border-bottom:1px solid #e0e0e0;">${d.vehicle}</td>
+                    <td style="padding:7px 10px;border-bottom:1px solid #e0e0e0;">${d.driver}</td>
+                    <td style="padding:7px 10px;text-align:right;border-bottom:1px solid #e0e0e0;">${Number(d.totalKm).toFixed(0)}</td>
+                    <td style="padding:7px 10px;text-align:right;border-bottom:1px solid #e0e0e0;">€${Number(d.totalPrice).toFixed(2)}</td>
+                </tr>`).join('')}
+                <tr style="font-weight:bold;background:#f0f0ff;">
+                    <td colspan="4" style="padding:8px 10px;">ОБЩО</td>
+                    <td style="padding:8px 10px;text-align:right;">${totKm.toFixed(0)}</td>
+                    <td style="padding:8px 10px;text-align:right;">€${totAmt.toFixed(2)}</td>
+                </tr>
+            </tbody>
+        </table>
+        ${pmts.length?`
+        <h3 style="font-size:14px;color:#333;margin-bottom:8px;">Плащания в периода</h3>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+            <thead>
+                <tr style="background:#10b981;color:white;">
+                    <th style="padding:7px 10px;text-align:left;">Дата</th>
+                    <th style="padding:7px 10px;text-align:right;">Сума</th>
+                    <th style="padding:7px 10px;text-align:left;">Забележка</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${pmts.map((p,i)=>`
+                <tr style="background:${i%2===0?'#f0fdf4':'white'};">
+                    <td style="padding:6px 10px;border-bottom:1px solid #e0e0e0;">${p.date}</td>
+                    <td style="padding:6px 10px;text-align:right;border-bottom:1px solid #e0e0e0;color:#10b981;font-weight:bold;">€${Number(p.amount).toFixed(2)}</td>
+                    <td style="padding:6px 10px;border-bottom:1px solid #e0e0e0;">${p.note||'–'}</td>
+                </tr>`).join('')}
+                <tr style="font-weight:bold;background:#d1fae5;">
+                    <td style="padding:7px 10px;">ОБЩО ПЛАТЕНО</td>
+                    <td style="padding:7px 10px;text-align:right;color:#10b981;">€${totPaid.toFixed(2)}</td>
+                    <td></td>
+                </tr>
+            </tbody>
+        </table>`:''}
+        <p style="font-size:11px;color:#aaa;margin-top:14px;">Генерирано: ${new Date().toLocaleString('bg-BG')}</p>
+    `);
+    try { return await divToPDF(div); } finally { document.body.removeChild(div); }
+};
+
+/* ─── Date helpers ──────────────────────────────────────────────────────── */
+const parseBGDate = str => {
+    if (!str) return null;
+    const m = str.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+    if (m) return new Date(+m[3], +m[2]-1, +m[1]);
+    return new Date(str);
+};
+const todayISO = () => new Date().toISOString().split('T')[0];
+const firstOfMonth = () => { const d=new Date(); d.setDate(1); return d.toISOString().split('T')[0]; };
+
+/* ─── App ───────────────────────────────────────────────────────────────── */
+function App() {
+    const [activeTab,setActiveTab]     = useState('import');
+    const [deliveries,setDeliveries]   = useState([]);
+    const [payments,setPayments]       = useState([]);
+    const [settings,setSettings]       = useState({
+        vehicle:'СВ 6198 ВВ', driver:'Милен Найденов',
+        startOdometer:318438, startInvoiceNumber:1,
+        pricePerKm:1.02, vat:20, logo:null,
+        googleApiKey:'', googleClientId:''
+    });
+    const [current,setCurrent]         = useState(null);
+    const [editMode,setEditMode]       = useState(false);
+    const [alert,setAlert]             = useState(null);
+    const [pickerInited,setPI]         = useState(false);
+    const [gisInited,setGI]            = useState(false);
+    const [token,setToken]             = useState(null);
+    const [pdfBusy,setPdfBusy]         = useState(false);
+    const [manualMode,setManualMode]   = useState(false);
+    const [mf,setMF]                   = useState(null);           // manual form state
+    const [rFrom,setRFrom]             = useState(firstOfMonth);
+    const [rTo,setRTo]                 = useState(todayISO);
+
+    const SCOPES='https://www.googleapis.com/auth/drive.readonly';
+
+    /* persist */
+    useEffect(()=>{
+        const s=localStorage.getItem('deliveryTrackerData');
+        if(s){ const d=JSON.parse(s); setDeliveries(d.deliveries||[]); setPayments(d.payments||[]); setSettings(p=>({...p,...(d.settings||{})})); }
+        if(window.gapi)   window.gapi.load('picker',()=>setPI(true));
+        if(window.google) setGI(true);
+    },[]);
+    useEffect(()=>{ localStorage.setItem('deliveryTrackerData',JSON.stringify({deliveries,payments,settings})); },[deliveries,payments,settings]);
+
+    const alert5 = (msg,type='info') => { setAlert({message:msg,type}); setTimeout(()=>setAlert(null),5000); };
+
+    /* Google Drive */
+    const openPicker = () => {
+        if (!settings.googleApiKey||!settings.googleClientId){ alert5('Добавете API Key и Client ID в Настройки!','error'); setActiveTab('settings'); return; }
+        if (!token) {
+            window.google.accounts.oauth2.initTokenClient({
+                client_id:settings.googleClientId, scope:SCOPES,
+                callback:r=>{ if(r.access_token){setToken(r.access_token); showPicker(r.access_token);} }
+            }).requestAccessToken();
+        } else showPicker(token);
+    };
+    const showPicker = t => {
+        new window.google.picker.PickerBuilder()
+            .addView(new window.google.picker.DocsView().setIncludeFolders(true).setMimeTypes('application/gpx+xml,application/octet-stream').setSelectFolderEnabled(false))
+            .setOAuthToken(t).setDeveloperKey(settings.googleApiKey)
+            .setCallback(async data=>{
+                if(data.action!==window.google.picker.Action.PICKED) return;
+                alert5(`Зареждане на ${data.docs.length} файл(а)…`,'info');
+                for(const doc of data.docs){
+                    const r=await fetch(`https://www.googleapis.com/drive/v3/files/${doc.id}?alt=media`,{headers:{Authorization:`Bearer ${t}`}});
+                    if(r.ok) await processGPX(await r.text()); else alert5(`Грешка: ${doc.name}`,'error');
+                }
+            })
+            .setTitle('Изберете GPX файл(ове)')
+            .enableFeature(window.google.picker.Feature.MULTISELECT_ENABLED)
+            .build().setVisible(true);
+    };
+
+    /* GPX */
+    const handleFiles = async files => {
+        let c=0;
+        for(const f of files){ if(f.name.endsWith('.gpx')){ try{await processGPX(await f.text());c++;}catch(e){console.error(e);} } }
+        if(c>1) alert5(`Обработени ${c} GPX файла!`,'success');
+    };
+
+    const processGPX = async content => {
+        try {
+            const gpx=await parseGPX(content);
+            if(!gpx.objects.length){ alert5('Няма waypoints с коментари в GPX. Добавете pins в Geotracker.','error'); return; }
+            const dists   = calcDistributions(gpx.trackPoints, gpx.objects);
+            const lastD   = deliveries.length?deliveries[deliveries.length-1]:null;
+            const startKm = lastD?lastD.endOdometer:settings.startOdometer;
+            const pKm     = settings.pricePerKm*(1+settings.vat/100);
+            const objects = dists.map(d=>({name:d.name, distance:d.distance, price:d.distance*pKm}));
+            const totalKm = objects.reduce((s,o)=>s+o.distance,0);
+            const nextN   = deliveries.length?parseInt(deliveries[deliveries.length-1].invoiceNumber)+1:settings.startInvoiceNumber;
+            const delivery={
+                id:Date.now(),
+                date:new Date(gpx.metadata.date).toLocaleDateString('bg-BG')||new Date().toLocaleDateString('bg-BG'),
+                invoiceNumber:String(nextN).padStart(6,'0'),
+                vehicle:settings.vehicle, driver:settings.driver,
+                startOdometer:startKm, endOdometer:startKm+totalKm,
+                totalKm, objects, totalPrice:objects.reduce((s,o)=>s+o.price,0), pricePerKm:pKm
+            };
+            setCurrent(delivery); setEditMode(false); setManualMode(false); setMF(null);
+            setActiveTab('current');
+            alert5(`✅ ${objects.length} обекта, ${totalKm} км (закръглени нагоре).`,'success');
+        } catch(e){ console.error(e); alert5('Грешка: '+e.message,'error'); }
+    };
+
+    /* Manual delivery */
+    const nextInvoiceNumber = () => {
+        const n = deliveries.length?parseInt(deliveries[deliveries.length-1].invoiceNumber)+1:settings.startInvoiceNumber;
+        return String(n).padStart(6,'0');
+    };
+    const initManual = (prefill={}) => {
+        const lastD=deliveries.length?deliveries[deliveries.length-1]:null;
+        setMF({
+            date:todayISO(),
+            invoiceNumber:nextInvoiceNumber(),
+            vehicle:prefill.vehicle||settings.vehicle,
+            driver:prefill.driver||settings.driver,
+            startOdometer:prefill.startOdometer||(lastD?lastD.endOdometer:settings.startOdometer),
+            objects:[{name:'',distance:0}],
+            ...prefill
+        });
+        setManualMode(true); setCurrent(null); setEditMode(false); setActiveTab('current');
+    };
+
+    const mfObjChange=(idx,field,val)=>setMF(p=>{
+        const o=p.objects.map((x,i)=>i===idx?{...x,[field]:field==='distance'?(parseInt(val)||0):val}:x);
+        return {...p,objects:o};
+    });
+    const mfAddObj=()=>setMF(p=>({...p,objects:[...p.objects,{name:'',distance:0}]}));
+    const mfDelObj=idx=>setMF(p=>({...p,objects:p.objects.filter((_,i)=>i!==idx)}));
+
+    const confirmManual=()=>{
+        if(!mf.vehicle||!mf.driver){alert5('Попълнете автомобил и шофьор!','error');return;}
+        const validObjs=mf.objects.filter(o=>o.name.trim());
+        if(!validObjs.length){alert5('Добавете поне един обект с име!','error');return;}
+        const pKm=settings.pricePerKm*(1+settings.vat/100);
+        const objects=validObjs.map(o=>({name:o.name,distance:Math.ceil(Number(o.distance)||0),price:Math.ceil(Number(o.distance)||0)*pKm}));
+        const km=objects.reduce((s,o)=>s+o.distance,0);
+        const startOdom=Number(mf.startOdometer)||0;
+        const dateStr=mf.date?new Date(mf.date).toLocaleDateString('bg-BG'):new Date().toLocaleDateString('bg-BG');
+        setCurrent({id:Date.now(),date:dateStr,invoiceNumber:mf.invoiceNumber,vehicle:mf.vehicle,driver:mf.driver,startOdometer:startOdom,endOdometer:startOdom+km,totalKm:km,objects,totalPrice:objects.reduce((s,o)=>s+o.price,0),pricePerKm:pKm});
+        setManualMode(false); setMF(null); setEditMode(false);
+        alert5('✅ Ръчната доставка е генерирана. Прегледайте и запазете.','success');
+    };
+
+    /* Edit mode */
+    const updField=(idx,field,val)=>{
+        setCurrent(p=>{
+            const o=p.objects.map((x,i)=>i===idx?{...x,[field]:field==='distance'?(parseInt(val)||0):val}:x);
+            return recalc({...p,objects:o});
+        });
+    };
+    const addObj=()=>setCurrent(p=>recalc({...p,objects:[...p.objects,{name:'Нов обект',distance:0,price:0}]}));
+    const delObj=idx=>setCurrent(p=>recalc({...p,objects:p.objects.filter((_,i)=>i!==idx)}));
+
+    /* Save/delete delivery */
+    const saveDelivery=()=>{
+        if(!current) return;
+        setDeliveries(p=>[...p,current]); setCurrent(null); setEditMode(false);
+        setActiveTab('history'); alert5('Товарителницата е запазена!','success');
+    };
+    const delDelivery=id=>{ if(confirm('Изтриване на доставката?')){ setDeliveries(p=>p.filter(d=>d.id!==id)); alert5('Изтрита.','info'); } };
+
+    /* PDF */
+    const dlPDF = async d => {
+        if(pdfBusy) return; setPdfBusy(true);
+        try{ const doc=await generatePDF(d,settings.logo); doc.save(`Tovaritelnica_${d.invoiceNumber}_${d.date}.pdf`); alert5('PDF изтеглен!','success'); }
+        catch(e){ alert5('Грешка PDF: '+e.message,'error'); } finally{ setPdfBusy(false); }
+    };
+
+    /* Payments */
+    const addPayment=(amt,date,note)=>{ setPayments(p=>[...p,{id:Date.now(),amount:parseFloat(amt),date,note}]); alert5(`Плащане €${amt} добавено!`,'success'); };
+    const delPayment=id=>{ setPayments(p=>p.filter(x=>x.id!==id)); alert5('Плащането е изтрито.','info'); };
+    const totalDue=deliveries.reduce((s,d)=>s+d.totalPrice,0);
+    const totalPaid=payments.reduce((s,p)=>s+p.amount,0);
+    const balance=totalDue-totalPaid;
+
+    /* Report filters */
+    const rDeliveries = deliveries.filter(d=>{ const dt=parseBGDate(d.date); if(!dt) return false; return dt>=new Date(rFrom+'T00:00:00')&&dt<=new Date(rTo+'T23:59:59'); });
+    const rPayments   = payments.filter(p=>{ if(!p.date) return false; const pd=new Date(p.date+'T00:00:00'); return pd>=new Date(rFrom+'T00:00:00')&&pd<=new Date(rTo+'T23:59:59'); });
+    const rKm=rDeliveries.reduce((s,d)=>s+d.totalKm,0);
+    const rAmt=rDeliveries.reduce((s,d)=>s+d.totalPrice,0);
+    const rPaid=rPayments.reduce((s,p)=>s+p.amount,0);
+    const rBal=rAmt-rPaid;
+
+    const dlReport=async()=>{
+        if(pdfBusy||!rDeliveries.length) return; setPdfBusy(true);
+        try{ const doc=await generateReportPDF(rDeliveries,rPayments,rFrom,rTo,settings.logo); doc.save(`Spravka_${rFrom}_${rTo}.pdf`); alert5('Справката е изтеглена!','success'); }
+        catch(e){ alert5('Грешка: '+e.message,'error'); } finally{ setPdfBusy(false); }
+    };
+
+    const handleLogoUpload=e=>{ const f=e.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=ev=>{ setSettings(p=>({...p,logo:ev.target.result})); alert5('Логото е качено!','success'); }; r.readAsDataURL(f); };
+
+    /* ── RENDER ─────────────────────────────────────────────────────────── */
+    return (
+        <div className="container">
+            <h1>🚚 Система за Доставки</h1>
+            {alert && <div className={`alert alert-${alert.type}`}>{alert.message}</div>}
+
+            <div className="tabs">
+                {[
+                    {k:'import',   l:'📥 Импорт GPX'},
+                    {k:'current',  l:'📋 Текуща доставка'},
+                    {k:'history',  l:'📚 История'},
+                    {k:'balance',  l:'💰 Салдо'},
+                    {k:'report',   l:'📊 Справка'},
+                    {k:'settings', l:'⚙️ Настройки'},
+                ].map(t=>(
+                    <button key={t.k} className={`tab ${activeTab===t.k?'active':''}`} onClick={()=>setActiveTab(t.k)}>{t.l}</button>
+                ))}
+            </div>
+
+            {/* ══ IMPORT ══ */}
+            {activeTab==='import' && (
+                <div className="section">
+                    <h2>Импорт на GPX файл</h2>
+                    <div style={{textAlign:'center',marginBottom:'22px'}}>
+                        <button className="btn btn-info" onClick={()=>initManual()}>✏️ Ръчна доставка (без GPX)</button>
+                        <p style={{marginTop:'8px',fontSize:'13px',color:'#666'}}>За втори автомобил, корекция или ден без GPX</p>
+                    </div>
+                    {settings.googleApiKey&&settings.googleClientId && (
+                        <div style={{textAlign:'center',marginBottom:'20px'}}>
+                            <button className="btn btn-primary" onClick={openPicker} disabled={!pickerInited||!gisInited}>📂 Избери от Google Drive</button>
+                        </div>
+                    )}
+                    {(!settings.googleApiKey||!settings.googleClientId) && (
+                        <div style={{padding:'12px 15px',background:'#fef3c7',borderRadius:'8px',marginBottom:'18px',borderLeft:'4px solid #f59e0b'}}>
+                            <strong>⚠️ Google Drive не е конфигуриран</strong>
+                            <p style={{marginTop:'6px',fontSize:'13px'}}>Добавете API Key и Client ID в Настройки.</p>
+                        </div>
+                    )}
+                    <div className="upload-area"
+                        onDragOver={e=>{e.preventDefault();e.currentTarget.classList.add('dragover')}}
+                        onDragLeave={e=>e.currentTarget.classList.remove('dragover')}
+                        onDrop={e=>{e.preventDefault();e.currentTarget.classList.remove('dragover');const f=Array.from(e.dataTransfer.files).filter(x=>x.name.endsWith('.gpx'));f.length?handleFiles(f):alert5('Качете .gpx файлове!','error');}}
+                        onClick={()=>document.getElementById('fileInput').click()}
+                    >
+                        <svg style={{width:'80px',height:'80px',margin:'0 auto 20px',display:'block'}} fill="#667eea" viewBox="0 0 24 24"><path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z"/></svg>
+                        <h3>Пуснете GPX файл(ове) тук или кликнете за избор</h3>
+                        <p>Поддържат се файлове от Geotracker • Км се <strong>закръглят нагоре автоматично</strong></p>
+                        <input type="file" id="fileInput" accept=".gpx" multiple style={{display:'none'}}
+                            onChange={e=>{const f=Array.from(e.target.files);if(f.length) handleFiles(f);}}/>
+                    </div>
+                    <div style={{marginTop:'18px',padding:'15px',background:'#f0f9ff',borderRadius:'8px',borderLeft:'4px solid #3b82f6'}}>
+                        <strong>📌 Важно:</strong>
+                        <ul style={{marginTop:'10px',paddingLeft:'20px'}}>
+                            <li>Маркирайте всяка доставка с ръчен PIN и <strong>ime</strong> в Geotracker</li>
+                            <li>Км се разпределят автоматично и <strong>закръглят нагоре</strong> (14.31 → 15 км, 79.78 → 80 км)</li>
+                            <li>За <strong>втори автомобил</strong> използвайте „Ръчна доставка" след запазване на първата</li>
+                        </ul>
+                    </div>
+                </div>
+            )}
+
+            {/* ══ CURRENT ══ */}
+            {activeTab==='current' && (
+                <div className="section">
+                    <h2>Текуща доставка</h2>
+
+                    {/* Manual form */}
+                    {manualMode && mf && (
+                        <div className="manual-form">
+                            <h3>✏️ Ръчна доставка</h3>
+                            <div className="grid-2">
+                                <div className="input-group">
+                                    <label>Дата</label>
+                                    <input type="date" value={mf.date} onChange={e=>setMF(p=>({...p,date:e.target.value}))}/>
+                                </div>
+                                <div className="input-group">
+                                    <label>Номер на товарителница</label>
+                                    <input type="text" value={mf.invoiceNumber} onChange={e=>setMF(p=>({...p,invoiceNumber:e.target.value}))}/>
+                                </div>
+                            </div>
+                            <div className="grid-2">
+                                <div className="input-group">
+                                    <label>Автомобил</label>
+                                    <input type="text" value={mf.vehicle} onChange={e=>setMF(p=>({...p,vehicle:e.target.value}))}/>
+                                </div>
+                                <div className="input-group">
+                                    <label>Шофьор</label>
+                                    <input type="text" value={mf.driver} onChange={e=>setMF(p=>({...p,driver:e.target.value}))}/>
+                                </div>
+                            </div>
+                            <div className="input-group" style={{maxWidth:'260px'}}>
+                                <label>Начален километраж</label>
+                                <input type="number" step="0.01" value={mf.startOdometer} onChange={e=>setMF(p=>({...p,startOdometer:parseFloat(e.target.value)||0}))}/>
+                            </div>
+                            <h4 style={{margin:'6px 0 12px',color:'#1d4ed8'}}>Обекти (км се закръглят нагоре):</h4>
+                            <div style={{display:'grid',gridTemplateColumns:'1fr 110px 100px 38px',gap:'6px',padding:'4px 0 8px',fontWeight:'bold',fontSize:'12px',color:'#667eea'}}>
+                                <span>Обект</span><span style={{textAlign:'center'}}>Км</span><span style={{textAlign:'center'}}>Сума</span><span></span>
+                            </div>
+                            {mf.objects.map((o,idx)=>(
+                                <div key={idx} className="edit-row">
+                                    <input type="text" placeholder="Адрес / обект" value={o.name} onChange={e=>mfObjChange(idx,'name',e.target.value)}/>
+                                    <input type="number" min="0" placeholder="0" value={o.distance||''} onChange={e=>mfObjChange(idx,'distance',e.target.value)}/>
+                                    <div className="price-badge">€{(Math.ceil(Number(o.distance)||0)*settings.pricePerKm*(1+settings.vat/100)).toFixed(2)}</div>
+                                    <button className="btn btn-danger btn-small" style={{padding:'5px 7px'}} onClick={()=>mfDelObj(idx)}>✕</button>
+                                </div>
+                            ))}
+                            <button className="btn btn-info btn-small" style={{marginTop:'8px'}} onClick={mfAddObj}>➕ Добави обект</button>
+                            <div className="button-group">
+                                <button className="btn btn-success" onClick={confirmManual}>✅ Генерирай</button>
+                                <button className="btn btn-danger" onClick={()=>{setManualMode(false);setMF(null);}}>❌ Отказ</button>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Current delivery card */}
+                    {!manualMode && current && (<>
+                        <div className="delivery-card">
+                            <h3>Товарителница № {current.invoiceNumber}</h3>
+                            <div className="delivery-info">
+                                {[
+                                    {l:'Дата',v:current.date},
+                                    {l:'Автомобил',v:current.vehicle||'–'},
+                                    {l:'Шофьор',v:current.driver||'–'},
+                                    {l:'Начален км',v:Number(current.startOdometer).toFixed(2)},
+                                    {l:'Краен км',v:Number(current.endOdometer).toFixed(2)},
+                                    {l:'Общо км',v:Number(current.totalKm).toFixed(0)},
+                                ].map(x=>(
+                                    <div key={x.l} className="info-item"><strong>{x.l}</strong><span>{x.v}</span></div>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginTop:'18px',marginBottom:'10px'}}>
+                            <h3>Разпределение по обекти</h3>
+                            <button className={`btn btn-small ${editMode?'btn-warning':'btn-info'}`} onClick={()=>setEditMode(e=>!e)}>
+                                {editMode?'👁️ Изглед':'✏️ Редактирай'}
+                            </button>
+                        </div>
+
+                        {/* View mode */}
+                        {!editMode && (
+                            <div className="objects-list">
+                                {current.objects.map((o,i)=>(
+                                    <div key={i} className="object-item">
+                                        <div>
+                                            <div className="object-name">{o.name}</div>
+                                            <div style={{fontSize:'13px',color:'#666',marginTop:'4px'}}>{Number(o.distance).toFixed(0)} км × €{Number(current.pricePerKm).toFixed(3)}</div>
+                                        </div>
+                                        <div className="object-price">€{Number(o.price).toFixed(2)}</div>
+                                    </div>
+                                ))}
+                                <div className="object-item total-row">
+                                    <div className="object-name" style={{fontSize:'1.15em'}}>ОБЩО</div>
+                                    <div className="object-price" style={{fontSize:'1.4em'}}>€{Number(current.totalPrice).toFixed(2)}</div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Edit mode */}
+                        {editMode && (
+                            <div className="objects-list">
+                                <div style={{display:'grid',gridTemplateColumns:'1fr 110px 100px 38px',gap:'6px',padding:'4px 0 8px',fontWeight:'bold',fontSize:'12px',color:'#667eea'}}>
+                                    <span>Обект</span><span style={{textAlign:'center'}}>Км (цели)</span><span style={{textAlign:'center'}}>Сума</span><span></span>
+                                </div>
+                                {current.objects.map((o,i)=>(
+                                    <div key={i} className="edit-row">
+                                        <input type="text" value={o.name} onChange={e=>updField(i,'name',e.target.value)}/>
+                                        <input type="number" min="0" value={o.distance} onChange={e=>updField(i,'distance',e.target.value)}/>
+                                        <div className="price-badge">€{Number(o.price).toFixed(2)}</div>
+                                        <button className="btn btn-danger btn-small" style={{padding:'5px 7px'}} onClick={()=>delObj(i)}>✕</button>
+                                    </div>
+                                ))}
+                                <button className="btn btn-info btn-small" style={{marginTop:'8px'}} onClick={addObj}>➕ Добави обект</button>
+                                <div style={{marginTop:'10px',padding:'11px',background:'#f0fdf4',borderRadius:'8px',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+                                    <strong>ОБЩО: {Number(current.totalKm).toFixed(0)} км</strong>
+                                    <strong style={{color:'#10b981',fontSize:'1.2em'}}>€{Number(current.totalPrice).toFixed(2)}</strong>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="button-group">
+                            <button className="btn btn-success" onClick={saveDelivery}>✅ Запази</button>
+                            <button className="btn btn-primary" onClick={()=>dlPDF(current)} disabled={pdfBusy}>{pdfBusy?'⏳ Генериране…':'📄 Изтегли PDF'}</button>
+                            <button className="btn btn-info" onClick={()=>initManual({date:mf?.date||todayISO()})}>➕ Втори автомобил</button>
+                            <button className="btn btn-warning" onClick={()=>{setCurrent(null);setEditMode(false);setActiveTab('import');}}>🔄 Нов GPX</button>
+                            <button className="btn btn-danger" onClick={()=>{setCurrent(null);setEditMode(false);}}>❌ Отказ</button>
+                        </div>
+                    </>)}
+
+                    {/* Empty state */}
+                    {!manualMode && !current && (
+                        <div className="empty-state">
+                            <svg fill="#ccc" viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/></svg>
+                            <h3>Няма текуща доставка</h3>
+                            <p>Импортирайте GPX или създайте ръчна доставка</p>
+                            <div className="button-group">
+                                <button className="btn btn-primary" onClick={()=>setActiveTab('import')}>📥 Импорт GPX</button>
+                                <button className="btn btn-info" onClick={()=>initManual()}>✏️ Ръчна доставка</button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* ══ HISTORY ══ */}
+            {activeTab==='history' && (
+                <div className="section">
+                    <h2>История на доставките</h2>
+                    {deliveries.length>0 ? (
+                        <table>
+                            <thead><tr><th>№</th><th>Дата</th><th>Автомобил</th><th>Шофьор</th><th>Обекти</th><th>Км</th><th>Сума</th><th>Действия</th></tr></thead>
+                            <tbody>
+                                {deliveries.map(d=>(
+                                    <tr key={d.id}>
+                                        <td>{d.invoiceNumber}</td><td>{d.date}</td><td>{d.vehicle}</td><td>{d.driver}</td>
+                                        <td>{d.objects.length}</td>
+                                        <td>{Number(d.totalKm).toFixed(0)} км</td>
+                                        <td>€{Number(d.totalPrice).toFixed(2)}</td>
+                                        <td>
+                                            <button className="btn btn-primary btn-small" onClick={()=>dlPDF(d)} disabled={pdfBusy}>{pdfBusy?'⏳':'📄 PDF'}</button>
+                                            <button className="btn btn-danger btn-small" onClick={()=>delDelivery(d.id)}>🗑️</button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    ) : (
+                        <div className="empty-state">
+                            <svg fill="#ccc" viewBox="0 0 24 24"><path d="M13 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V9l-7-7zm2 16H9v-2h6v2zm0-4H9v-2h6v2zm-3-5V3.5L18.5 9H12z"/></svg>
+                            <h3>Няма записани доставки</h3>
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* ══ BALANCE ══ */}
+            {activeTab==='balance' && (
+                <div className="section">
+                    <h2>Управление на салдо</h2>
+                    <div className="balance-card"><h2>Текущо салдо</h2><div className="balance-amount">€{balance.toFixed(2)}</div></div>
+                    <div className="grid-2">
+                        <div><h3>Общо начислено</h3><div className="info-item" style={{marginTop:'10px'}}><strong>От {deliveries.length} доставки</strong><span style={{color:'#ef4444'}}>€{totalDue.toFixed(2)}</span></div></div>
+                        <div><h3>Общо платено</h3><div className="info-item" style={{marginTop:'10px'}}><strong>От {payments.length} плащания</strong><span style={{color:'#10b981'}}>€{totalPaid.toFixed(2)}</span></div></div>
+                    </div>
+                    <h3 style={{marginTop:'28px'}}>Добави плащане</h3>
+                    <form onSubmit={e=>{e.preventDefault();const fd=new FormData(e.target);addPayment(fd.get('amount'),fd.get('date'),fd.get('note'));e.target.reset();}}>
+                        <div className="grid-2">
+                            <div className="input-group"><label>Сума (EUR)</label><input type="number" name="amount" step="0.01" required/></div>
+                            <div className="input-group"><label>Дата</label><input type="date" name="date" defaultValue={todayISO()} required/></div>
+                        </div>
+                        <div className="input-group"><label>Забележка (опционално)</label><input type="text" name="note" placeholder="Банков превод, кеш…"/></div>
+                        <button type="submit" className="btn btn-success">💰 Добави плащане</button>
+                    </form>
+                    <h3 style={{marginTop:'28px'}}>История на плащанията</h3>
+                    {payments.length>0 ? (
+                        <table>
+                            <thead><tr><th>Дата</th><th>Сума</th><th>Забележка</th><th></th></tr></thead>
+                            <tbody>
+                                {payments.map(p=>(
+                                    <tr key={p.id}>
+                                        <td>{p.date}</td>
+                                        <td style={{color:'#10b981',fontWeight:'bold'}}>€{Number(p.amount).toFixed(2)}</td>
+                                        <td>{p.note||'–'}</td>
+                                        <td><button className="btn btn-danger btn-small" onClick={()=>{if(confirm('Изтриване?')) delPayment(p.id);}}>🗑️</button></td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    ) : <div className="empty-state"><p>Няма записани плащания</p></div>}
+                </div>
+            )}
+
+            {/* ══ REPORT ══ */}
+            {activeTab==='report' && (
+                <div className="section">
+                    <h2>📊 Справка за период</h2>
+                    <div className="grid-2 no-print" style={{marginBottom:'18px'}}>
+                        <div className="input-group"><label>От дата</label><input type="date" value={rFrom} onChange={e=>setRFrom(e.target.value)}/></div>
+                        <div className="input-group"><label>До дата</label><input type="date" value={rTo}   onChange={e=>setRTo(e.target.value)}/></div>
+                    </div>
+                    <div className="report-summary">
+                        <div className="report-card c-km"><strong>Общо км</strong><span>{rKm.toFixed(0)} км</span></div>
+                        <div className="report-card c-total"><strong>Начислено</strong><span>€{rAmt.toFixed(2)}</span></div>
+                        <div className="report-card c-paid"><strong>Платено</strong><span>€{rPaid.toFixed(2)}</span></div>
+                        <div className={`report-card ${rBal>0?'c-balance-due':'c-balance-ok'}`}><strong>Баланс</strong><span>€{rBal.toFixed(2)}</span></div>
+                    </div>
+                    <div className="button-group no-print" style={{justifyContent:'flex-start',marginBottom:'10px'}}>
+                        <button className="btn btn-primary" onClick={dlReport} disabled={pdfBusy||!rDeliveries.length}>{pdfBusy?'⏳ Генериране…':'📄 PDF справка'}</button>
+                        <button className="btn btn-info" onClick={()=>window.print()}>🖨️ Принт</button>
+                    </div>
+                    {rDeliveries.length>0 ? (<>
+                        <h3 style={{margin:'8px 0'}}>Доставки в периода ({rDeliveries.length})</h3>
+                        <table>
+                            <thead><tr><th>№</th><th>Дата</th><th>Автомобил</th><th>Шофьор</th><th>Км</th><th>Сума</th></tr></thead>
+                            <tbody>
+                                {rDeliveries.map(d=>(
+                                    <tr key={d.id}>
+                                        <td>{d.invoiceNumber}</td><td>{d.date}</td><td>{d.vehicle}</td><td>{d.driver}</td>
+                                        <td>{Number(d.totalKm).toFixed(0)} км</td>
+                                        <td>€{Number(d.totalPrice).toFixed(2)}</td>
+                                    </tr>
+                                ))}
+                                <tr style={{fontWeight:'bold',background:'#f8f9ff'}}>
+                                    <td colSpan="4">ОБЩО</td>
+                                    <td>{rKm.toFixed(0)} км</td>
+                                    <td>€{rAmt.toFixed(2)}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        {rPayments.length>0 && (<>
+                            <h3 style={{margin:'22px 0 8px'}}>Плащания в периода ({rPayments.length})</h3>
+                            <table>
+                                <thead><tr><th>Дата</th><th>Сума</th><th>Забележка</th></tr></thead>
+                                <tbody>
+                                    {rPayments.map(p=>(
+                                        <tr key={p.id}>
+                                            <td>{p.date}</td>
+                                            <td style={{color:'#10b981',fontWeight:'bold'}}>€{Number(p.amount).toFixed(2)}</td>
+                                            <td>{p.note||'–'}</td>
+                                        </tr>
+                                    ))}
+                                    <tr style={{fontWeight:'bold',background:'#f0fdf4'}}>
+                                        <td>ОБЩО ПЛАТЕНО</td>
+                                        <td style={{color:'#10b981'}}>€{rPaid.toFixed(2)}</td>
+                                        <td></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </>)}
+                    </>) : <div className="empty-state"><p>Няма доставки в избрания период</p></div>}
+                </div>
+            )}
+
+            {/* ══ SETTINGS ══ */}
+            {activeTab==='settings' && (
+                <div className="section">
+                    <h2>Настройки</h2>
+                    <div className="input-group">
+                        <label>Лого на фирмата</label>
+                        <input type="file" accept="image/png,image/jpeg,image/jpg" onChange={handleLogoUpload}/>
+                        {settings.logo && (<div>
+                            <img src={settings.logo} alt="Logo" className="logo-preview"/><br/>
+                            <button className="btn btn-danger btn-small" style={{marginTop:'10px'}} onClick={()=>{setSettings(p=>({...p,logo:null}));alert5('Логото е премахнато','info');}}>Премахни лого</button>
+                        </div>)}
+                        <small style={{color:'#666',display:'block',marginTop:'5px'}}>Препоръчително: 400×200px, PNG/JPG</small>
+                    </div>
+                    <hr style={{margin:'22px 0',border:'none',borderTop:'2px solid #e0e0e0'}}/>
+                    <h3>Google Drive (опционално)</h3>
+                    <p style={{color:'#666',margin:'8px 0 14px',fontSize:'14px'}}>Създайте проект в <a href="https://console.cloud.google.com" target="_blank" rel="noopener noreferrer" style={{color:'#667eea'}}>Google Cloud Console</a></p>
+                    <div className="grid-2">
+                        <div className="input-group"><label>Google API Key</label><input type="text" value={settings.googleApiKey} onChange={e=>setSettings(p=>({...p,googleApiKey:e.target.value}))} placeholder="AIzaSy…"/></div>
+                        <div className="input-group"><label>Google Client ID</label><input type="text" value={settings.googleClientId} onChange={e=>setSettings(p=>({...p,googleClientId:e.target.value}))} placeholder="123…apps.googleusercontent.com"/></div>
+                    </div>
+                    <hr style={{margin:'22px 0',border:'none',borderTop:'2px solid #e0e0e0'}}/>
+                    <div className="grid-2">
+                        <div className="input-group"><label>Автомобил</label><input type="text" value={settings.vehicle} onChange={e=>setSettings(p=>({...p,vehicle:e.target.value}))} placeholder="СВ 1234 АВ"/></div>
+                        <div className="input-group"><label>Шофьор</label><input type="text" value={settings.driver} onChange={e=>setSettings(p=>({...p,driver:e.target.value}))} placeholder="Иван Иванов"/></div>
+                    </div>
+                    <div className="grid-3">
+                        <div className="input-group">
+                            <label>Начален километраж</label>
+                            <input type="number" step="0.01" value={settings.startOdometer} onChange={e=>setSettings(p=>({...p,startOdometer:parseFloat(e.target.value)||0}))}/>
+                            <small style={{color:'#666',display:'block',marginTop:'5px'}}>За първата товарителница</small>
+                        </div>
+                        <div className="input-group">
+                            <label>Начален номер</label>
+                            <input type="number" value={settings.startInvoiceNumber} onChange={e=>setSettings(p=>({...p,startInvoiceNumber:parseInt(e.target.value)||1}))}/>
+                            <small style={{color:'#666',display:'block',marginTop:'5px'}}>За първата товарителница</small>
+                        </div>
+                        <div className="input-group">
+                            <label>ДДС (%)</label>
+                            <input type="number" value={settings.vat} onChange={e=>setSettings(p=>({...p,vat:parseFloat(e.target.value)}))}/>
+                        </div>
+                    </div>
+                    <div className="input-group" style={{maxWidth:'300px'}}>
+                        <label>Цена за километър (EUR, без ДДС)</label>
+                        <input type="number" step="0.001" value={settings.pricePerKm} onChange={e=>setSettings(p=>({...p,pricePerKm:parseFloat(e.target.value)}))}/>
+                    </div>
+                    <div className="info-item" style={{marginTop:'10px',maxWidth:'300px'}}>
+                        <strong>Крайна цена с ДДС</strong>
+                        <span style={{color:'#667eea'}}>€{(settings.pricePerKm*(1+settings.vat/100)).toFixed(3)} / км</span>
+                    </div>
+                    <div style={{marginTop:'22px',padding:'14px',background:'#fef3c7',borderRadius:'8px',borderLeft:'4px solid #f59e0b'}}>
+                        <strong>⚠️ Внимание:</strong>
+                        <p style={{marginTop:'8px',fontSize:'14px'}}>Промените важат само за нови доставки. Запазените товарителници остават непроменени.</p>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+ReactDOM.render(<App />, document.getElementById('root'));
+</script>
+</body>
+</html>
